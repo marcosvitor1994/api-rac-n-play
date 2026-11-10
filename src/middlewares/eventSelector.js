@@ -55,6 +55,11 @@ const EVENTS = {
     schema: 'bi',
     aliases: ['pesquisas', 'satisfacao']
   },
+  missoes: {
+    name: 'Missões',
+    source: 'postgres',
+    aliases: ['missao']
+  },
   jornada: {
     name: 'Jornada Empreendedora',
     source: 'firestore',
@@ -103,6 +108,7 @@ const getDataSource = (eventKey) => {
  * - 'rio2c' -> Rio2C
  * - 'mulheres' ou 'wikidelas' -> Wiki Delas
  * - 'pesquisa' ou 'satisfacao' -> Pesquisa (Supabase, schema 'bi')
+ * - 'missoes' ou 'missao' -> Missões
  * - 'jornada' ou 'jornada-empreendedora' -> Jornada Empreendedora (Firebase)
  */
 const eventSelector = (req, res, next) => {
