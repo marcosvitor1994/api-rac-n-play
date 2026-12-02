@@ -60,6 +60,14 @@ const EVENTS = {
     source: 'postgres',
     aliases: ['missao']
   },
+  // Eventos da CCXP levam o cliente no nome (ccxp_<cliente>), pois pode
+  // haver mais de um cliente no mesmo evento. 'sebrae' sozinho já é alias
+  // da Jornada Empreendedora.
+  ccxp_sebrae: {
+    name: 'CCXP Sebrae',
+    source: 'postgres',
+    aliases: ['ccxp-sebrae', 'ccxpsebrae']
+  },
   jornada: {
     name: 'Jornada Empreendedora',
     source: 'firestore',
@@ -109,6 +117,7 @@ const getDataSource = (eventKey) => {
  * - 'mulheres' ou 'wikidelas' -> Wiki Delas
  * - 'pesquisa' ou 'satisfacao' -> Pesquisa (Supabase, schema 'bi')
  * - 'missoes' ou 'missao' -> Missões
+ * - 'ccxp_sebrae' ou 'ccxp-sebrae' -> CCXP Sebrae
  * - 'jornada' ou 'jornada-empreendedora' -> Jornada Empreendedora (Firebase)
  */
 const eventSelector = (req, res, next) => {

@@ -121,6 +121,17 @@ const poolMissoes = new Pool({
   connectionTimeoutMillis: 2000, // Tempo de espera para estabelecer conexão
 });
 
+// Configuração do Pool de Conexões - CCXP Sebrae
+const poolCcxpSebrae = new Pool({
+  connectionString: sanitizeConnectionString(process.env.DATABASE_URL_CCXP_SEBRAE),
+  ssl: {
+    rejectUnauthorized: false // Necessário para conexões Railway
+  },
+  max: 20, // Número máximo de clientes no pool
+  idleTimeoutMillis: 30000, // Tempo de espera antes de fechar cliente inativo
+  connectionTimeoutMillis: 2000, // Tempo de espera para estabelecer conexão
+});
+
 // Event listeners para monitoramento - Rec'n'Play
 poolRecNPlay.on('connect', () => {
   console.log('✅ [Rec\'n\'Play] Nova conexão estabelecida com o banco de dados');
@@ -202,6 +213,15 @@ poolMissoes.on('error', (err) => {
   console.error('❌ [Missões] Erro inesperado no pool de conexões:', err);
 });
 
+// Event listeners para monitoramento - CCXP Sebrae
+poolCcxpSebrae.on('connect', () => {
+  console.log('✅ [CCXP Sebrae] Nova conexão estabelecida com o banco de dados');
+});
+
+poolCcxpSebrae.on('error', (err) => {
+  console.error('❌ [CCXP Sebrae] Erro inesperado no pool de conexões:', err);
+});
+
 // Função para obter o pool correto baseado no evento
 const getPool = (event = 'recnplay') => {
   if (event === 'global') {
@@ -220,6 +240,8 @@ const getPool = (event = 'recnplay') => {
     return poolPesquisa;
   } else if (event === 'missoes') {
     return poolMissoes;
+  } else if (event === 'ccxp_sebrae') {
+    return poolCcxpSebrae;
   }
   return poolRecNPlay;
 };
@@ -235,7 +257,8 @@ const testConnection = async () => {
     rio2c: false,
     mulheres: false,
     pesquisa: false,
-    missoes: false
+    missoes: false,
+    ccxp_sebrae: false
   };
 
   try {
@@ -319,6 +342,15 @@ const testConnection = async () => {
     console.error('❌ [Missões] Erro ao conectar com o banco de dados:', error.message);
   }
 
+  try {
+    const clientCcxpSebrae = await poolCcxpSebrae.connect();
+    console.log('🔌 [CCXP Sebrae] Conexão com PostgreSQL estabelecida com sucesso!');
+    clientCcxpSebrae.release();
+    results.ccxp_sebrae = true;
+  } catch (error) {
+    console.error('❌ [CCXP Sebrae] Erro ao conectar com o banco de dados:', error.message);
+  }
+
   return results;
 };
 
@@ -332,6 +364,7 @@ module.exports = {
   poolMulheres,
   poolPesquisa,
   poolMissoes,
+  poolCcxpSebrae,
   getPool,
   testConnection,
   sanitizeConnectionString,
