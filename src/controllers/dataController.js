@@ -28,6 +28,7 @@ const dataController = {
         success: true,
         event: req.eventName || "Rec'n'Play",
         source: source.type,
+        schema: source.schema, // undefined (omitido no JSON) para Firestore
         count: tables.length,
         data: tables
       });
@@ -67,6 +68,7 @@ const dataController = {
         success: true,
         event: req.eventName || "Rec'n'Play",
         source: source.type,
+        schema: source.schema, // undefined (omitido no JSON) para Firestore
         table: tableName,
         total,
         count: rows.length,
@@ -103,6 +105,7 @@ const dataController = {
         success: true,
         event: req.eventName || "Rec'n'Play",
         source: source.type,
+        schema: source.schema, // undefined (omitido no JSON) para Firestore
         totalTables: Object.keys(allData).length,
         tables: allData
       });
@@ -129,6 +132,7 @@ const dataController = {
         success: true,
         event: req.eventName || "Rec'n'Play",
         source: source.type,
+        schema: source.schema, // undefined (omitido no JSON) para Firestore
         message: 'API e banco de dados funcionando corretamente',
         timestamp
       });

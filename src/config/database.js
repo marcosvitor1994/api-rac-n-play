@@ -12,11 +12,17 @@ require('dotenv').config();
  * do provedor quebre a conexão, aqui ou nas variáveis de ambiente do Vercel.
  *
  * Não tem efeito nas strings do Railway, que não trazem esse parâmetro.
+ *
+ * Também remove o `?schema=` do Prisma: o `pg` não o entende (a conexão
+ * continua no search_path padrão). O schema de cada fonte é declarado no
+ * registro de eventos (eventSelector), nunca lido da URL.
  */
 const sanitizeConnectionString = (url) => {
   if (!url) return url;
   return url
-    .replace(/([?&])sslmode=[^&]*&?/g, '$1')
+    // O lookbehind olha a string original, então parâmetros seguidos
+    // (?sslmode=x&schema=y) são removidos juntos
+    .replace(/(?<=[?&])(sslmode|schema)=[^&]*(&|$)/g, '')
     .replace(/[?&]$/, '');
 };
 
@@ -135,6 +141,23 @@ const poolCcxpSebrae = new Pool({
   keepAlive: true,
 });
 
+// Configuração do Pool de Conexões - CCXP Sebrae (schema 'orquestrador')
+// Hoje aponta para o mesmo banco do CCXP Sebrae; a variável própria permite
+// mover o orquestrador para outro banco sem mexer no código. O schema não é
+// lido da URL (o `pg` ignora o ?schema= do Prisma) — ele é declarado em
+// EVENTS.ccxp_sebrae.schemas, no eventSelector.
+const poolCcxpSebraeVideos = new Pool({
+  connectionString: sanitizeConnectionString(process.env.DATABASE_URL_CCXP_SEBRAE_VIDEOS),
+  ssl: {
+    rejectUnauthorized: false // Necessário para conexões Railway
+  },
+  // Divide o limite de conexões do banco com o pool principal do CCXP Sebrae
+  max: 10,
+  idleTimeoutMillis: 30000, // Tempo de espera antes de fechar cliente inativo
+  connectionTimeoutMillis: 10000, // Mesmo motivo do pool principal (~2 s de TLS)
+  keepAlive: true,
+});
+
 // Event listeners para monitoramento - Rec'n'Play
 poolRecNPlay.on('connect', () => {
   console.log('✅ [Rec\'n\'Play] Nova conexão estabelecida com o banco de dados');
@@ -225,6 +248,15 @@ poolCcxpSebrae.on('error', (err) => {
   console.error('❌ [CCXP Sebrae] Erro inesperado no pool de conexões:', err);
 });
 
+// Event listeners para monitoramento - CCXP Sebrae (orquestrador)
+poolCcxpSebraeVideos.on('connect', () => {
+  console.log('✅ [CCXP Sebrae - orquestrador] Nova conexão estabelecida com o banco de dados');
+});
+
+poolCcxpSebraeVideos.on('error', (err) => {
+  console.error('❌ [CCXP Sebrae - orquestrador] Erro inesperado no pool de conexões:', err);
+});
+
 // Função para obter o pool correto baseado no evento
 const getPool = (event = 'recnplay') => {
   if (event === 'global') {
@@ -245,6 +277,8 @@ const getPool = (event = 'recnplay') => {
     return poolMissoes;
   } else if (event === 'ccxp_sebrae') {
     return poolCcxpSebrae;
+  } else if (event === 'ccxp_sebrae_videos') {
+    return poolCcxpSebraeVideos;
   }
   return poolRecNPlay;
 };
@@ -261,7 +295,8 @@ const testConnection = async () => {
     mulheres: false,
     pesquisa: false,
     missoes: false,
-    ccxp_sebrae: false
+    ccxp_sebrae: false,
+    ccxp_sebrae_videos: false
   };
 
   try {
@@ -354,6 +389,15 @@ const testConnection = async () => {
     console.error('❌ [CCXP Sebrae] Erro ao conectar com o banco de dados:', error.message);
   }
 
+  try {
+    const clientCcxpSebraeVideos = await poolCcxpSebraeVideos.connect();
+    console.log('🔌 [CCXP Sebrae - orquestrador] Conexão com PostgreSQL estabelecida com sucesso!');
+    clientCcxpSebraeVideos.release();
+    results.ccxp_sebrae_videos = true;
+  } catch (error) {
+    console.error('❌ [CCXP Sebrae - orquestrador] Erro ao conectar com o banco de dados:', error.message);
+  }
+
   return results;
 };
 
@@ -368,6 +412,7 @@ module.exports = {
   poolPesquisa,
   poolMissoes,
   poolCcxpSebrae,
+  poolCcxpSebraeVideos,
   getPool,
   testConnection,
   sanitizeConnectionString,

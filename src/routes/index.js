@@ -3,7 +3,7 @@ const router = express.Router();
 const dataController = require('../controllers/dataController');
 const eventSelector = require('../middlewares/eventSelector');
 
-const { EVENTS } = eventSelector;
+const { EVENTS, getAvailableSchemas } = eventSelector;
 const EVENT_KEYS = Object.keys(EVENTS);
 const EVENT_LIST = EVENT_KEYS.join('|');
 
@@ -41,6 +41,13 @@ router.get('/', (req, res) => {
       acc[key] = EVENTS[key].source;
       return acc;
     }, {}),
+    // Só eventos com mais de um schema disponível em ?schema=
+    schemas: EVENT_KEYS.reduce((acc, key) => {
+      if (EVENTS[key].schemas) {
+        acc[key] = getAvailableSchemas(key);
+      }
+      return acc;
+    }, {}),
     usage: {
       description: 'Adicione o parâmetro ?event= em qualquer rota',
       examples: [
@@ -48,7 +55,8 @@ router.get('/', (req, res) => {
         'GET /api/tables?event=jornada',
         'GET /api/data/all?event=mulheres',
         'GET /api/data/:tableName?event=rio2c&limit=100&offset=0',
-        'GET /api/data/:collection?event=jornada&limit=100&offset=0'
+        'GET /api/data/:collection?event=jornada&limit=100&offset=0',
+        'GET /api/tables?event=ccxp_sebrae&schema=orquestrador'
       ]
     },
     endpoints: {
@@ -62,7 +70,10 @@ router.get('/', (req, res) => {
         'Eventos com fonte "firestore" mapeiam coleção -> tabela e documento -> linha ' +
         '(o id do documento vai no campo _id). A coleção especial "_auth_users" expõe ' +
         'os usuários do Firebase Authentication. Subcoleções usam "~" como separador, ' +
-        'ex: /api/data/users~abc123~pedidos?event=jornada'
+        'ex: /api/data/users~abc123~pedidos?event=jornada',
+      schemas:
+        'Eventos listados em "schemas" aceitam ?schema= para ler outro schema do ' +
+        'mesmo evento. Sem o parâmetro, é usado o primeiro da lista.'
     },
     defaultEvent: 'recnplay (Rec\'n\'Play é usado quando o parâmetro event não é especificado)'
   });

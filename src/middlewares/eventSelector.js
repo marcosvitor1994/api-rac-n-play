@@ -10,6 +10,12 @@ const createFirestoreSource = require('../services/firestoreSource');
  *
  * source: 'postgres' -> usa o pool correspondente em config/database.js
  *         'firestore' -> usa o Firebase Admin em config/firebase.js
+ *
+ * schema:  schema padrão do evento (omitido = 'public')
+ * schemas: schemas extras do mesmo evento, acessados com ?schema=<nome>.
+ *          Cada um aponta para um pool (chave do getPool) e um schema real.
+ *          Só os schemas listados aqui são aceitos — o parâmetro nunca vai
+ *          direto para o SQL.
  */
 const EVENTS = {
   recnplay: {
@@ -66,7 +72,12 @@ const EVENTS = {
   ccxp_sebrae: {
     name: 'CCXP Sebrae',
     source: 'postgres',
-    aliases: ['ccxp-sebrae', 'ccxpsebrae']
+    aliases: ['ccxp-sebrae', 'ccxpsebrae'],
+    schemas: {
+      // Dados do orquestrador (vídeos, sessões de ativação, paper toys...)
+      // ?event=ccxp_sebrae&schema=orquestrador
+      orquestrador: { pool: 'ccxp_sebrae_videos', schema: 'orquestrador' }
+    }
   },
   jornada: {
     name: 'Jornada Empreendedora',
@@ -93,14 +104,31 @@ const ALIAS_INDEX = EVENT_KEYS.reduce((index, key) => {
 const firestoreSource = createFirestoreSource();
 
 /**
- * Cria a fonte de dados correspondente ao evento
+ * Schemas aceitos em ?schema= para um evento Postgres: o padrão + os extras
  */
-const getDataSource = (eventKey) => {
-  if (EVENTS[eventKey].source === 'firestore') {
-    return firestoreSource;
+const getAvailableSchemas = (eventKey) => [
+  EVENTS[eventKey].schema || 'public',
+  ...Object.keys(EVENTS[eventKey].schemas || {})
+];
+
+/**
+ * Resolve qual pool e schema atendem a requisição.
+ * Retorna null se o schema pedido não estiver declarado para o evento.
+ */
+const resolvePostgresTarget = (eventKey, requestedSchema) => {
+  const defaultTarget = {
+    poolKey: eventKey,
+    schema: EVENTS[eventKey].schema || 'public'
+  };
+
+  if (!requestedSchema || requestedSchema === defaultTarget.schema) {
+    return defaultTarget;
   }
-  // Eventos sem `schema` declarado usam o padrão 'public'
-  return createPostgresSource(getPool(eventKey), EVENTS[eventKey].schema);
+
+  const extra = (EVENTS[eventKey].schemas || {})[requestedSchema];
+  if (!extra) return null;
+
+  return { poolKey: extra.pool, schema: extra.schema };
 };
 
 /**
@@ -118,7 +146,11 @@ const getDataSource = (eventKey) => {
  * - 'pesquisa' ou 'satisfacao' -> Pesquisa (Supabase, schema 'bi')
  * - 'missoes' ou 'missao' -> Missões
  * - 'ccxp_sebrae' ou 'ccxp-sebrae' -> CCXP Sebrae
+ *     + &schema=orquestrador -> dados do orquestrador
  * - 'jornada' ou 'jornada-empreendedora' -> Jornada Empreendedora (Firebase)
+ *
+ * Eventos Postgres também aceitam ?schema= com um dos schemas declarados no
+ * evento (ver `schemas` em EVENTS). Eventos Firestore ignoram o parâmetro.
  */
 const eventSelector = (req, res, next) => {
   // Verifica query parameter primeiro, depois header
@@ -142,18 +174,37 @@ const eventSelector = (req, res, next) => {
   // Adiciona o evento e a fonte de dados ao objeto request
   req.event = event;
   req.eventName = EVENTS[event].name;
-  req.dataSource = getDataSource(event);
 
-  // Mantém retrocompatibilidade para eventos em Postgres
-  if (EVENTS[event].source === 'postgres') {
-    req.dbPool = getPool(event);
+  if (EVENTS[event].source === 'firestore') {
+    req.dataSource = firestoreSource;
+  } else {
+    const requestedSchema = req.query.schema
+      ? String(req.query.schema).toLowerCase().trim()
+      : null;
+
+    const target = resolvePostgresTarget(event, requestedSchema);
+
+    if (!target) {
+      const available = getAvailableSchemas(event);
+      return res.status(400).json({
+        success: false,
+        message: `Schema inválido para o evento ${req.eventName}. Use ${available.map((s) => `"${s}"`).join(', ')}`,
+        receivedSchema: req.query.schema
+      });
+    }
+
+    req.dataSource = createPostgresSource(getPool(target.poolKey), target.schema);
+    // Mantém retrocompatibilidade para eventos em Postgres
+    req.dbPool = getPool(target.poolKey);
   }
 
   // Log para debug
-  console.log(`📊 Requisição para evento: ${req.eventName} (${event})`);
+  const schemaInfo = req.dataSource.schema ? ` [schema ${req.dataSource.schema}]` : '';
+  console.log(`📊 Requisição para evento: ${req.eventName} (${event})${schemaInfo}`);
 
   next();
 };
 
 module.exports = eventSelector;
 module.exports.EVENTS = EVENTS;
+module.exports.getAvailableSchemas = getAvailableSchemas;
