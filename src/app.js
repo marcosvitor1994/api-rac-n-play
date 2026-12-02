@@ -24,7 +24,8 @@ app.use(cors({
     'https://dashboard-wiki-delas.vercel.app',
     'https://dashboard-jornada-empreendedora.vercel.app',
     'https://dashboard-sense-terrua.vercel.app',
-    'https://dashboard-missoes-sigma.vercel.app'
+    'https://dashboard-missoes-sigma.vercel.app',
+    'https://dashboard-ccxp-sebrae.vercel.app'
   ],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
