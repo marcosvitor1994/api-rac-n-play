@@ -129,7 +129,10 @@ const poolCcxpSebrae = new Pool({
   },
   max: 20, // Número máximo de clientes no pool
   idleTimeoutMillis: 30000, // Tempo de espera antes de fechar cliente inativo
-  connectionTimeoutMillis: 2000, // Tempo de espera para estabelecer conexão
+  // Abrir uma conexão nova com este banco leva ~2 s (TLS até o Railway); com o
+  // limite de 2 s antigo, boa parte das chamadas falhava com "connection timeout"
+  connectionTimeoutMillis: 10000,
+  keepAlive: true,
 });
 
 // Event listeners para monitoramento - Rec'n'Play
